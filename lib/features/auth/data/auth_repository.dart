@@ -3,20 +3,18 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../../../core/errors/auth_failure.dart';
 import '../../../core/models/app_user.dart';
 
-/// Єдине місце в застосунку, де використовується FirebaseAuth.
-/// Не знає про BuildContext, SnackBar, навігацію чи стан екранів:
-/// або виконує операцію, або кидає [AuthFailure].
+/// Єдине місце в застосунку, де використовується FirebaseAuth
 class AuthRepository {
   AuthRepository({FirebaseAuth? auth}) : _auth = auth ?? FirebaseAuth.instance;
 
   final FirebaseAuth _auth;
 
-  /// Потік стану сеансу (вхід/вихід + відновлення сеансу при старті).
-  /// `late final` — щоб StreamBuilder не підписувався заново на кожен build.
+  /// Потік стану сеансу (вхід/вихід + відновлення сеансу при старті)
+  /// `late final` — щоб StreamBuilder не підписувався заново на кожен build
   late final Stream<AppUser?> authStateChanges =
       _auth.authStateChanges().map(_toAppUser);
 
-  /// Поточний користувач (завжди свіжі дані після reload()).
+  /// Поточний користувач (завжди свіжі дані після reload())
   AppUser? get currentUser => _toAppUser(_auth.currentUser);
 
   // --------------------------------------------------------------------

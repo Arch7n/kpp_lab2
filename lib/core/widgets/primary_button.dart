@@ -8,6 +8,7 @@ class PrimaryButton extends StatelessWidget {
     required this.onPressed,
     this.icon,
     this.tonal = false,
+    this.isLoading = false,
   });
 
   final String label;
@@ -17,24 +18,43 @@ class PrimaryButton extends StatelessWidget {
   /// Light tonal variant (e.g. "Додати файл")
   final bool tonal;
 
+  /// Loading state indicator
+  final bool isLoading;
+
   @override
   Widget build(BuildContext context) {
+    final effectiveOnPressed = isLoading ? null : onPressed;
+
+    Widget child;
+    if (isLoading) {
+      child = const SizedBox(
+        width: 20,
+        height: 20,
+        child: CircularProgressIndicator(
+          strokeWidth: 2.5,
+          valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+        ),
+      );
+    } else {
+      child = Text(label);
+    }
+
     final iconData = icon;
-    if (iconData == null) {
+    if (iconData == null || isLoading) {
       return tonal
-          ? FilledButton.tonal(onPressed: onPressed, child: Text(label))
-          : FilledButton(onPressed: onPressed, child: Text(label));
+          ? FilledButton.tonal(onPressed: effectiveOnPressed, child: child)
+          : FilledButton(onPressed: effectiveOnPressed, child: child);
     }
     return tonal
         ? FilledButton.tonalIcon(
-            onPressed: onPressed,
+            onPressed: effectiveOnPressed,
             icon: Icon(iconData),
-            label: Text(label),
+            label: child,
           )
         : FilledButton.icon(
-            onPressed: onPressed,
+            onPressed: effectiveOnPressed,
             icon: Icon(iconData),
-            label: Text(label),
+            label: child,
           );
   }
 }

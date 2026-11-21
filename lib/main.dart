@@ -1,35 +1,48 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
-import 'package:firebase_crashlytics/firebase_crashlytics.dart';
-import 'package:mail_tracker_app/app.dart';
+import 'package:provider/provider.dart';
 
+import 'app.dart';
+import 'core/services/crash_reporter.dart';
+import 'core/services/storage_service.dart';
+import 'features/auth/auth_controller.dart';
+import 'features/auth/data/auth_repository.dart';
+import 'features/parcels/parcels_controller.dart';
+import 'features/profile/profile_controller.dart';
 import 'firebase_options.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Ініціалізація Firebase
+  // 1. Ініціалізація Firebase
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
 
-  // Перехоплення помилок Flutter
-  FlutterError.onError = (FlutterErrorDetails details) {
-    FirebaseCrashlytics.instance.recordFlutterFatalError(details);
-  };
+  // 2. Обробники помилок Flutter/Dart -> Crashlytics
+  await CrashReporter.init();
 
-  // Перехоплення асинхронних помилок поза Flutter
-  PlatformDispatcher.instance.onError = (error, stack) {
-    FirebaseCrashlytics.instance.recordError(
-      error,
-      stack,
-      fatal: true,
-    );
-    return true;
-  };
+  // 3. Локальне сховище SharedPreferences (ЛР5)
+  await StorageService.instance.init();
 
-  // Запуск застосунку
-  runApp(const ParcelTrackApp());
+  // 4. Єдиний екземпляр репозиторію на весь застосунок
+  final authRepository = AuthRepository();
+
+  runApp(
+    MultiProvider(
+      providers: [
+        Provider<AuthRepository>.value(value: authRepository),
+        ChangeNotifierProvider<AuthController>(
+          create: (_) => AuthController(authRepository),
+        ),
+        ChangeNotifierProvider<ProfileController>(
+          create: (_) => ProfileController(authRepository),
+        ),
+        ChangeNotifierProvider<ParcelsController>(
+          create: (_) => ParcelsController(),
+        ),
+      ],
+      child: const ParcelTrackApp(),
+    ),
+  );
 }

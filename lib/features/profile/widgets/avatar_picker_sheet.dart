@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/utils/validators.dart';
+import '../../../core/widgets/widgets.dart';
 
-/// Готові аватари з визначеними HTTPS-посиланнями (PNG).
-/// Перевір у браузері, що посилання відкриваються, або заміни на свої.
+/// Готові аватари з визначеними HTTPS-посиланнями (PNG)
 const List<String> kAvatarPresets = [
   'https://api.dicebear.com/9.x/adventurer/png?seed=Felix&size=256',
   'https://api.dicebear.com/9.x/adventurer/png?seed=Aneka&size=256',
@@ -13,8 +13,8 @@ const List<String> kAvatarPresets = [
   'https://api.dicebear.com/9.x/bottts/png?seed=Pixel&size=256',
 ];
 
-/// Bottom sheet вибору фото профілю.
-/// Повертає обране HTTPS-посилання або null (скасовано).
+/// Bottom sheet вибору фото профілю
+/// Повертає обране HTTPS-посилання або null (скасовано)
 class AvatarPickerSheet extends StatefulWidget {
   const AvatarPickerSheet({super.key, this.currentUrl});
 
@@ -102,7 +102,8 @@ class _AvatarPickerSheetState extends State<AvatarPickerSheet> {
                       ),
                       child: CircleAvatar(
                         radius: 28,
-                        backgroundColor: theme.colorScheme.surfaceContainerHighest,
+                        backgroundColor:
+                            theme.colorScheme.surfaceContainerHighest,
                         backgroundImage: NetworkImage(kAvatarPresets[i]),
                         onBackgroundImageError: (_, __) {},
                       ),
@@ -114,18 +115,15 @@ class _AvatarPickerSheetState extends State<AvatarPickerSheet> {
           const SizedBox(height: 24),
           Form(
             key: _formKey,
-            child: TextFormField(
+            child: AppTextField(
               controller: _urlCtrl,
               keyboardType: TextInputType.url,
-              autovalidateMode: AutovalidateMode.onUserInteraction,
               onChanged: _onUrlChanged,
               validator: (v) => (v == null || v.trim().isEmpty)
                   ? null
                   : Validators.httpsUrl(v),
-              decoration: const InputDecoration(
-                labelText: 'Або власне посилання (https://…)',
-                prefixIcon: Icon(Icons.link),
-              ),
+              label: 'Або власне посилання (https://…)',
+              prefixIcon: const Icon(Icons.link),
             ),
           ),
           if (_customUrl != null) ...[
@@ -156,11 +154,11 @@ class _AvatarPickerSheetState extends State<AvatarPickerSheet> {
             ),
           ],
           const SizedBox(height: 24),
-          FilledButton(
+          PrimaryButton(
+            label: 'Зберегти',
             onPressed: _chosen == null
                 ? null
                 : () => Navigator.of(context).pop(_chosen),
-            child: const Text('Зберегти'),
           ),
         ],
       ),

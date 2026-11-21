@@ -1,11 +1,82 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../../core/data/mock_data.dart';
+import '../../../core/models/parcel.dart';
 import '../../../core/theme/app_spacing.dart';
+import '../parcels_controller.dart';
 
-/// "Історія" tab: vertical timeline of tracking events and action buttons
+/// "Історія" tab: vertical timeline of tracking events and reactive action buttons
 class ParcelHistoryTab extends StatelessWidget {
-  const ParcelHistoryTab({super.key});
+  const ParcelHistoryTab({super.key, required this.parcel});
+
+  final Parcel parcel;
+
+  void _share(BuildContext context) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Трек-номер ${parcel.trackingNumber} (${parcel.carrier.title}) скопійовано'),
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
+  void _toggleArchive(BuildContext context) {
+    final ctrl = context.read<ParcelsController>();
+    if (parcel.isArchived) {
+      ctrl.unarchiveParcel(parcel.trackingNumber);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Посилку повернено з архіву в активні')),
+      );
+    } else {
+      ctrl.archiveParcel(parcel.trackingNumber);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Посилку переміщено в архів')),
+      );
+    }
+    Navigator.of(context).pop();
+  }
+
+  Future<void> _confirmDelete(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Видалити відправлення?'),
+        content: Text('Ви впевнені, що хочете видалити посилку «${parcel.title}»?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Скасувати'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(ctx).colorScheme.error,
+              foregroundColor: Theme.of(ctx).colorScheme.onError,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Видалити'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true && context.mounted) {
+      final ctrl = context.read<ParcelsController>();
+      ctrl.deleteParcel(parcel.trackingNumber);
+      Navigator.of(context).pop();
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Посилку «${parcel.title}» видалено'),
+          duration: const Duration(seconds: 5),
+          action: SnackBarAction(
+            label: 'Скасувати',
+            onPressed: ctrl.restoreDeletedParcel,
+          ),
+        ),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -42,19 +113,24 @@ class ParcelHistoryTab extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               OutlinedButton.icon(
-                onPressed: () {},
+                onPressed: () => _share(context),
                 style: pillButton,
                 icon: const Icon(Icons.share_outlined, size: 18),
                 label: const Text('Поділитися'),
               ),
               OutlinedButton.icon(
-                onPressed: () {},
+                onPressed: () => _toggleArchive(context),
                 style: pillButton,
-                icon: const Icon(Icons.archive_outlined, size: 18),
-                label: const Text('В архів'),
+                icon: Icon(
+                  parcel.isArchived
+                      ? Icons.unarchive_outlined
+                      : Icons.archive_outlined,
+                  size: 18,
+                ),
+                label: Text(parcel.isArchived ? 'З архіву' : 'В архів'),
               ),
               TextButton.icon(
-                onPressed: () {},
+                onPressed: () => _confirmDelete(context),
                 style: TextButton.styleFrom(
                   foregroundColor: scheme.error,
                   minimumSize: const Size(0, 40),
@@ -103,7 +179,6 @@ class _TimelineItem extends StatelessWidget {
       ),
     );
 
-    // IntrinsicHeight lets the connecting line stretch to the text height.
     return IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -47,19 +47,22 @@ class CrashReporter {
     }
   }
 
-  /// Одна тестова помилка для лабораторної (скріншот у Firebase Console).
-  /// Після виклику ПЕРЕЗАПУСТИ застосунок — non-fatal звіти відправляються
-  /// при наступному запуску. У консолі дані зʼявляються із затримкою.
-  static Future<void> sendTestError() async {
-    await _c.log('Lab 4: manual test error');
+  /// Тестова помилка для перевірки Crashlytics
+  /// Після виклику перезапустіть застосунок — non-fatal звіти зазвичай
+  /// відправляються при наступному запуску.
+  static Future<void> sendTestError({
+    String message = 'Test error (ParcelTrack)',
+    String reason = 'Manual test from profile',
+  }) async {
+    await _c.log('Crashlytics test: $message');
     await _c.recordError(
-      Exception('Lab 4 test non-fatal error (ParcelTrack)'),
+      Exception(message),
       StackTrace.current,
-      reason: 'Manual test for lab 4',
+      reason: reason,
       fatal: false,
     );
   }
 
-  /// Альтернатива: справжній аварійний збій (застосунок закриється).
+  /// Справжній аварійний збій (застосунок аварійно закриється і з'явиться в розділі Crashes/Fatal).
   static void forceCrash() => _c.crash();
 }

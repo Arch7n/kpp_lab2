@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/models/parcel.dart';
+import '../../core/services/analytics_service.dart';
 import '../archive/archive_screen.dart';
 import '../home/home_screen.dart';
 import '../parcels/add_parcel_screen.dart';
@@ -8,18 +9,38 @@ import '../parcels/parcel_details_screen.dart';
 import '../parcels/parcels_screen.dart';
 import '../profile/profile_screen.dart';
 
-/// Main screen with the bottom navigation bar
+/// Main screen with the bottom navigation bar and tab analytics
 class MainShell extends StatefulWidget {
-  const MainShell({super.key});
+  const MainShell({super.key, this.initialIndex = 0});
+
+  final int initialIndex;
 
   @override
   State<MainShell> createState() => _MainShellState();
 }
 
 class _MainShellState extends State<MainShell> {
-  int _index = 0;
+  late int _index = widget.initialIndex;
 
-  void _selectTab(int index) => setState(() => _index = index);
+  static const List<String> _tabNames = [
+    'home',
+    'parcels',
+    'archive',
+    'profile',
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    AnalyticsService.instance.logScreen(_tabNames[_index]);
+  }
+
+  void _selectTab(int index) {
+    if (_index != index) {
+      setState(() => _index = index);
+      AnalyticsService.instance.logScreen(_tabNames[index]);
+    }
+  }
 
   void _openParcel(Parcel parcel) {
     Navigator.of(context).push(
