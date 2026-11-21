@@ -1,11 +1,17 @@
+import 'dart:async';
+import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../../core/data/mock_data.dart';
 import '../../core/models/carrier.dart';
 import '../../core/models/parcel.dart';
+import '../../core/models/parcel_attachment.dart';
 import '../../core/models/parcel_status.dart';
 import '../../core/services/analytics_service.dart';
+import '../../core/services/cloud_storage_service.dart';
 import '../../core/services/storage_service.dart';
+import '../../core/services/tracking_api_service.dart';
+import 'data/parcels_repository.dart';
 
 /// Варіанти сортування списку відправлень
 enum ParcelSortOption {
@@ -19,11 +25,30 @@ enum ParcelSortOption {
 }
 
 /// Керування станом списку посилок (Provider/ChangeNotifier)
-/// Реалізує CRUD-операції, фільтрування, сортування та локальне збереження.
+/// Забезпечує інтеграцію з Cloud Firestore, Firebase Storage,
+/// REST API перевізників та локальним сховищем SharedPreferences.
 class ParcelsController extends ChangeNotifier {
-  ParcelsController() {
+  ParcelsController({
+    ParcelsRepository? repository,
+    CloudStorageService? storageService,
+    TrackingApiService? trackingApiService,
+    String? initialUserId,
+  })  : _repo = repository ?? FirestoreParcelsRepository(),
+        _storage = storageService ?? CloudStorageService(),
+        _trackingApi = trackingApiService ?? TrackingApiService() {
+    _userId = initialUserId;
     _initParcels();
+    if (_userId != null && _userId!.isNotEmpty) {
+      _subscribeToFirestore();
+    }
   }
+
+  final ParcelsRepository _repo;
+  final CloudStorageService _storage;
+  final TrackingApiService _trackingApi;
+
+  String? _userId;
+  StreamSubscription<List<Parcel>>? _parcelsSubscription;
 
   final List<Parcel> _activeParcels = [];
   final List<Parcel> _archivedParcels = [];
@@ -32,14 +57,49 @@ class ParcelsController extends ChangeNotifier {
   String _archiveSearchQuery = '';
   int _selectedFilterIndex = 0;
   ParcelSortOption _sortOption = ParcelSortOption.dateDesc;
+  bool _isLoading = false;
 
   // Тимчасово збережена посилка для скасування видалення (FR-07: скасувати дію протягом 5 с)
   Parcel? _recentlyDeletedParcel;
   int? _recentlyDeletedIndex;
   bool _wasArchivedWhenDeleted = false;
 
+  void updateUserId(String? newUserId) {
+    if (_userId == newUserId) return;
+    _userId = newUserId;
+    _parcelsSubscription?.cancel();
+    _parcelsSubscription = null;
+
+    if (_userId != null && _userId!.isNotEmpty) {
+      _subscribeToFirestore();
+    }
+  }
+
+  void _subscribeToFirestore() {
+    final uid = _userId;
+    if (uid == null || uid.isEmpty) return;
+
+    _parcelsSubscription = _repo.watchParcels(userId: uid).listen((remoteParcels) {
+      if (remoteParcels.isNotEmpty) {
+        _activeParcels.clear();
+        _archivedParcels.clear();
+
+        for (final p in remoteParcels) {
+          if (p.isArchived) {
+            _archivedParcels.add(p);
+          } else {
+            _activeParcels.add(p);
+          }
+        }
+        _saveToStorage();
+        notifyListeners();
+      }
+    }, onError: (err) {
+      debugPrint('ParcelsController Firestore watch error: $err');
+    });
+  }
+
   void _initParcels() {
-    // Спочатку пробуємо завантажити з локального SharedPreferences
     final savedActive = StorageService.instance.loadCustomParcels();
     final savedArchived = StorageService.instance.loadArchivedParcels();
 
@@ -64,6 +124,7 @@ class ParcelsController extends ChangeNotifier {
   String get archiveSearchQuery => _archiveSearchQuery;
   int get selectedFilterIndex => _selectedFilterIndex;
   ParcelSortOption get sortOption => _sortOption;
+  bool get isLoading => _isLoading;
 
   int get activeCount => _activeParcels.length;
   int get archivedCount => _archivedParcels.length;
@@ -77,7 +138,6 @@ class ParcelsController extends ChangeNotifier {
   /// Відфільтрований і відсортований список активних посилок
   List<Parcel> get filteredActiveParcels {
     var result = _activeParcels.where((p) {
-      // 1. Фільтр за категорією/перевізником
       final matchesCategory = switch (_selectedFilterIndex) {
         1 => p.carrier == Carrier.novaPoshta,
         2 => p.carrier == Carrier.ukrposhta,
@@ -89,7 +149,6 @@ class ParcelsController extends ChangeNotifier {
       };
       if (!matchesCategory) return false;
 
-      // 2. Пошук за назвою або трек-номером
       if (_searchQuery.isNotEmpty) {
         final q = _searchQuery.toLowerCase();
         final matchTitle = p.title.toLowerCase().contains(q);
@@ -100,45 +159,37 @@ class ParcelsController extends ChangeNotifier {
       return true;
     }).toList();
 
-    // 3. Сортування
-    _applySort(result);
-    return result;
-  }
-
-  /// Відфільтрований список архіву
-  List<Parcel> get filteredArchivedParcels {
-    var result = _archivedParcels.where((p) {
-      if (_archiveSearchQuery.isNotEmpty) {
-        final q = _archiveSearchQuery.toLowerCase();
-        final matchTitle = p.title.toLowerCase().contains(q);
-        final matchTrack = p.trackingNumber.toLowerCase().contains(q);
-        return matchTitle || matchTrack;
-      }
-      return true;
-    }).toList();
-
-    _applySort(result);
-    return result;
-  }
-
-  void _applySort(List<Parcel> list) {
     switch (_sortOption) {
       case ParcelSortOption.dateDesc:
-        // Зберігаємо вихідний порядок надходження або за назвою
         break;
       case ParcelSortOption.dateAsc:
-        list.setAll(0, list.reversed.toList());
+        result = result.reversed.toList();
         break;
       case ParcelSortOption.nameAsc:
-        list.sort((a, b) => a.title.compareTo(b.title));
+        result.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
         break;
       case ParcelSortOption.nameDesc:
-        list.sort((a, b) => b.title.compareTo(a.title));
+        result.sort((a, b) => b.title.toLowerCase().compareTo(a.title.toLowerCase()));
         break;
     }
+    return result;
   }
 
-  // ---- Пошук і фільтрація ----
+  /// Відфільтрований список архівних посилок
+  List<Parcel> get filteredArchivedParcels {
+    if (_archiveSearchQuery.isEmpty) {
+      return List.unmodifiable(_archivedParcels);
+    }
+    final q = _archiveSearchQuery.toLowerCase();
+    return _archivedParcels.where((p) {
+      final matchTitle = p.title.toLowerCase().contains(q);
+      final matchTrack = p.trackingNumber.toLowerCase().contains(q);
+      final matchShop = p.shop?.toLowerCase().contains(q) ?? false;
+      return matchTitle || matchTrack || matchShop;
+    }).toList();
+  }
+
+  // ---- Мутації фільтрів і сортування ----
 
   void setSearchQuery(String query) {
     _searchQuery = query.trim();
@@ -160,117 +211,266 @@ class ParcelsController extends ChangeNotifier {
     notifyListeners();
   }
 
-  // ---- CRUD Операції (3.4 з методички) ----
+  // ---- CRUD-операції з синхронізацією у Cloud Firestore ----
 
-  /// Створення нової посилки
-  void addParcel(Parcel parcel) {
-    _activeParcels.insert(0, parcel);
+  Future<void> addParcel(Parcel parcel) async {
+    final parcelWithUser = parcel.copyWith(
+      userId: _userId ?? 'local_user',
+      id: parcel.id ?? DateTime.now().millisecondsSinceEpoch.toString(),
+      createdAt: DateTime.now(),
+    );
+
+    _activeParcels.insert(0, parcelWithUser);
     _saveToStorage();
-    AnalyticsService.instance.logParcelAdded(carrier: parcel.carrier.title);
     notifyListeners();
+
+    AnalyticsService.instance.logParcelAdded(
+      carrier: parcelWithUser.carrier.name,
+      shop: parcelWithUser.shop,
+    );
+
+    try {
+      if (_userId != null && _userId!.isNotEmpty) {
+        await _repo.addParcel(parcelWithUser);
+      }
+    } catch (e) {
+      debugPrint('Firestore addParcel background error: $e');
+    }
   }
 
-  /// Редагування посилки
-  void updateParcel(Parcel updated) {
-    final activeIndex =
-        _activeParcels.indexWhere((p) => p.trackingNumber == updated.trackingNumber);
+  Future<void> updateParcel(String id, {String? title, String? shop}) async {
+    final activeIndex = _activeParcels.indexWhere((p) => (p.id ?? p.trackingNumber) == id);
     if (activeIndex != -1) {
+      final updated = _activeParcels[activeIndex].copyWith(
+        title: title ?? _activeParcels[activeIndex].title,
+        shop: shop ?? _activeParcels[activeIndex].shop,
+      );
       _activeParcels[activeIndex] = updated;
       _saveToStorage();
       notifyListeners();
+
+      if (_userId != null && updated.id != null) {
+        await _repo.updateParcel(updated);
+      }
       return;
     }
 
-    final archiveIndex =
-        _archivedParcels.indexWhere((p) => p.trackingNumber == updated.trackingNumber);
+    final archiveIndex = _archivedParcels.indexWhere((p) => (p.id ?? p.trackingNumber) == id);
     if (archiveIndex != -1) {
+      final updated = _archivedParcels[archiveIndex].copyWith(
+        title: title ?? _archivedParcels[archiveIndex].title,
+        shop: shop ?? _archivedParcels[archiveIndex].shop,
+      );
       _archivedParcels[archiveIndex] = updated;
       _saveToStorage();
       notifyListeners();
+
+      if (_userId != null && updated.id != null) {
+        await _repo.updateParcel(updated);
+      }
     }
   }
 
-  /// Переміщення посилки в архів
-  void archiveParcel(String trackingNumber) {
-    final index = _activeParcels.indexWhere((p) => p.trackingNumber == trackingNumber);
-    if (index != -1) {
-      final parcel = _activeParcels.removeAt(index);
-      _archivedParcels.insert(
-        0,
-        parcel.copyWith(
-          isArchived: true,
-          status: ParcelStatus.received,
-        ),
-      );
-      _saveToStorage();
-      notifyListeners();
+  Future<void> archiveParcel(String id) async {
+    final index = _activeParcels.indexWhere((p) => (p.id ?? p.trackingNumber) == id);
+    if (index == null || index == -1) return;
+
+    final parcel = _activeParcels.removeAt(index);
+    final archived = parcel.copyWith(isArchived: true);
+    _archivedParcels.insert(0, archived);
+    _saveToStorage();
+    notifyListeners();
+
+    if (_userId != null && parcel.id != null) {
+      await _repo.toggleArchive(parcel.id!, true);
     }
   }
 
-  /// Відновлення посилки з архіву в активні
-  void unarchiveParcel(String trackingNumber) {
-    final index =
-        _archivedParcels.indexWhere((p) => p.trackingNumber == trackingNumber);
-    if (index != -1) {
-      final parcel = _archivedParcels.removeAt(index);
-      _activeParcels.insert(
-        0,
-        parcel.copyWith(
-          isArchived: false,
-          status: ParcelStatus.inTransit,
-        ),
-      );
-      _saveToStorage();
-      notifyListeners();
+  Future<void> unarchiveParcel(String id) async {
+    final index = _archivedParcels.indexWhere((p) => (p.id ?? p.trackingNumber) == id);
+    if (index == null || index == -1) return;
+
+    final parcel = _archivedParcels.removeAt(index);
+    final unarchived = parcel.copyWith(isArchived: false);
+    _activeParcels.insert(0, unarchived);
+    _saveToStorage();
+    notifyListeners();
+
+    if (_userId != null && parcel.id != null) {
+      await _repo.toggleArchive(parcel.id!, false);
     }
   }
 
-  /// Видалення посилки із можливістю скасування
-  void deleteParcel(String trackingNumber) {
-    final activeIndex =
-        _activeParcels.indexWhere((p) => p.trackingNumber == trackingNumber);
+  Future<void> deleteParcel(String id) async {
+    final activeIndex = _activeParcels.indexWhere((p) => (p.id ?? p.trackingNumber) == id);
     if (activeIndex != -1) {
-      _recentlyDeletedParcel = _activeParcels.removeAt(activeIndex);
+      _recentlyDeletedParcel = _activeParcels[activeIndex];
       _recentlyDeletedIndex = activeIndex;
       _wasArchivedWhenDeleted = false;
+      _activeParcels.removeAt(activeIndex);
       _saveToStorage();
       notifyListeners();
+
+      if (_userId != null && _recentlyDeletedParcel?.id != null) {
+        await _repo.deleteParcel(_recentlyDeletedParcel!.id!);
+      }
       return;
     }
 
-    final archiveIndex =
-        _archivedParcels.indexWhere((p) => p.trackingNumber == trackingNumber);
+    final archiveIndex = _archivedParcels.indexWhere((p) => (p.id ?? p.trackingNumber) == id);
     if (archiveIndex != -1) {
-      _recentlyDeletedParcel = _archivedParcels.removeAt(archiveIndex);
+      _recentlyDeletedParcel = _archivedParcels[archiveIndex];
       _recentlyDeletedIndex = archiveIndex;
       _wasArchivedWhenDeleted = true;
+      _archivedParcels.removeAt(archiveIndex);
       _saveToStorage();
       notifyListeners();
+
+      if (_userId != null && _recentlyDeletedParcel?.id != null) {
+        await _repo.deleteParcel(_recentlyDeletedParcel!.id!);
+      }
     }
   }
 
-  /// Відновлення щойно видаленої посилки (кнопка "Скасувати" у SnackBar)
-  void restoreDeletedParcel() {
-    final parcel = _recentlyDeletedParcel;
-    final index = _recentlyDeletedIndex;
-    if (parcel == null || index == null) return;
+  Future<void> restoreDeletedParcel() async {
+    if (_recentlyDeletedParcel == null || _recentlyDeletedIndex == null) return;
 
-    if (_wasArchivedWhenDeleted) {
-      final safeIndex = index.clamp(0, _archivedParcels.length);
-      _archivedParcels.insert(safeIndex, parcel);
+    final p = _recentlyDeletedParcel!;
+    final idx = _recentlyDeletedIndex!;
+
+    if (!_wasArchivedWhenDeleted) {
+      final insertAt = idx > _activeParcels.length ? _activeParcels.length : idx;
+      _activeParcels.insert(insertAt, p);
     } else {
-      final safeIndex = index.clamp(0, _activeParcels.length);
-      _activeParcels.insert(safeIndex, parcel);
+      final insertAt = idx > _archivedParcels.length ? _archivedParcels.length : idx;
+      _archivedParcels.insert(insertAt, p);
     }
 
     _recentlyDeletedParcel = null;
     _recentlyDeletedIndex = null;
     _saveToStorage();
     notifyListeners();
+
+    if (_userId != null) {
+      await _repo.addParcel(p);
+    }
+  }
+
+  // ---- Завантаження вкладень у Firebase Cloud Storage (Task 8) ----
+
+  Future<void> uploadAttachment({
+    required Parcel parcel,
+    required File file,
+    required String fileName,
+  }) async {
+    final uid = _userId ?? 'local_user';
+    final parcelId = parcel.id ?? parcel.trackingNumber;
+
+    final attachment = await _storage.uploadParcelAttachment(
+      userId: uid,
+      parcelId: parcelId,
+      file: file,
+      fileName: fileName,
+    );
+
+    // Update in-memory state
+    final updatedList = [...parcel.attachments, attachment];
+    _updateParcelAttachmentsInMemory(parcelId, updatedList);
+
+    // Update in Firestore
+    if (_userId != null && parcel.id != null) {
+      await _repo.addAttachment(parcel.id!, attachment);
+    }
+  }
+
+  Future<void> deleteAttachment({
+    required Parcel parcel,
+    required ParcelAttachment attachment,
+  }) async {
+    final parcelId = parcel.id ?? parcel.trackingNumber;
+
+    // Delete from Cloud Storage
+    await _storage.deleteFile(attachment.storagePath);
+
+    // Update in-memory
+    final updatedList = parcel.attachments.where((a) => a.id != attachment.id).toList();
+    _updateParcelAttachmentsInMemory(parcelId, updatedList);
+
+    // Update in Firestore
+    if (_userId != null && parcel.id != null) {
+      await _repo.removeAttachment(parcel.id!, attachment.id);
+    }
+  }
+
+  void _updateParcelAttachmentsInMemory(String parcelId, List<ParcelAttachment> attachments) {
+    final activeIdx = _activeParcels.indexWhere((p) => (p.id ?? p.trackingNumber) == parcelId);
+    if (activeIdx != -1) {
+      _activeParcels[activeIdx] = _activeParcels[activeIdx].copyWith(attachments: attachments);
+      _saveToStorage();
+      notifyListeners();
+      return;
+    }
+
+    final archiveIdx = _archivedParcels.indexWhere((p) => (p.id ?? p.trackingNumber) == parcelId);
+    if (archiveIdx != -1) {
+      _archivedParcels[archiveIdx] = _archivedParcels[archiveIdx].copyWith(attachments: attachments);
+      _saveToStorage();
+      notifyListeners();
+    }
+  }
+
+  // ---- Оновлення через REST API перевізника (FR-08, Task 9) ----
+
+  Future<void> refreshParcelTracking(Parcel parcel) async {
+    _isLoading = true;
+    notifyListeners();
+
+    try {
+      final response = await _trackingApi.fetchTrackingInfo(
+        trackingNumber: parcel.trackingNumber,
+        carrier: parcel.carrier,
+      );
+
+      final updated = parcel.copyWith(
+        status: response.status,
+        updatedAt: 'Щойно оновлено (REST API)',
+        events: response.events,
+        branchAddress: response.cityRecipient != null
+            ? '${response.cityRecipient}, відділення №12'
+            : parcel.branchAddress,
+      );
+
+      final parcelId = parcel.id ?? parcel.trackingNumber;
+      final activeIdx = _activeParcels.indexWhere((p) => (p.id ?? p.trackingNumber) == parcelId);
+      if (activeIdx != -1) {
+        _activeParcels[activeIdx] = updated;
+      }
+      final archiveIdx = _archivedParcels.indexWhere((p) => (p.id ?? p.trackingNumber) == parcelId);
+      if (archiveIdx != -1) {
+        _archivedParcels[archiveIdx] = updated;
+      }
+
+      _saveToStorage();
+
+      if (_userId != null && updated.id != null) {
+        await _repo.updateParcel(updated);
+      }
+    } catch (e) {
+      debugPrint('REST API refresh error: $e');
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
   }
 
   void _saveToStorage() {
     StorageService.instance.saveCustomParcels(_activeParcels);
     StorageService.instance.saveArchivedParcels(_archivedParcels);
+  }
+
+  @override
+  void dispose() {
+    _parcelsSubscription?.cancel();
+    super.dispose();
   }
 }

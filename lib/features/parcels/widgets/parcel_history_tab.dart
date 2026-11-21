@@ -7,6 +7,7 @@ import '../../../core/theme/app_spacing.dart';
 import '../parcels_controller.dart';
 
 /// "Історія" tab: vertical timeline of tracking events and reactive action buttons
+/// Supports pull-to-refresh via REST API
 class ParcelHistoryTab extends StatelessWidget {
   const ParcelHistoryTab({super.key, required this.parcel});
 
@@ -23,13 +24,14 @@ class ParcelHistoryTab extends StatelessWidget {
 
   void _toggleArchive(BuildContext context) {
     final ctrl = context.read<ParcelsController>();
+    final id = parcel.id ?? parcel.trackingNumber;
     if (parcel.isArchived) {
-      ctrl.unarchiveParcel(parcel.trackingNumber);
+      ctrl.unarchiveParcel(id);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Посилку повернено з архіву в активні')),
       );
     } else {
-      ctrl.archiveParcel(parcel.trackingNumber);
+      ctrl.archiveParcel(id);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Посилку переміщено в архів')),
       );
@@ -62,7 +64,8 @@ class ParcelHistoryTab extends StatelessWidget {
 
     if (confirmed == true && context.mounted) {
       final ctrl = context.read<ParcelsController>();
-      ctrl.deleteParcel(parcel.trackingNumber);
+      final id = parcel.id ?? parcel.trackingNumber;
+      ctrl.deleteParcel(id);
       Navigator.of(context).pop();
 
       ScaffoldMessenger.of(context).showSnackBar(
@@ -81,7 +84,16 @@ class ParcelHistoryTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    const events = MockData.trackingHistory;
+    final ctrl = context.watch<ParcelsController>();
+
+    final displayEvents = parcel.events.isNotEmpty
+        ? parcel.events.map((e) => {
+              'status': e.title,
+              'city': e.description,
+              'date': e.formattedDate,
+            }).toList()
+        : MockData.trackingHistory;
+
     final pillButton = OutlinedButton.styleFrom(
       minimumSize: const Size(0, 40),
       padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -92,149 +104,156 @@ class ParcelHistoryTab extends StatelessWidget {
     return Column(
       children: [
         Expanded(
-          child: ListView.builder(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.screen,
-              AppSpacing.lg,
-              AppSpacing.screen,
-              AppSpacing.sm,
-            ),
-            itemCount: events.length,
-            itemBuilder: (context, index) => _TimelineItem(
-              event: events[index],
-              isCurrent: index == 0,
-              isLast: index == events.length - 1,
-            ),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              OutlinedButton.icon(
-                onPressed: () => _share(context),
-                style: pillButton,
-                icon: const Icon(Icons.share_outlined, size: 18),
-                label: const Text('Поділитися'),
+          child: RefreshIndicator(
+            onRefresh: () async {
+              await ctrl.refreshParcelTracking(parcel);
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Статус відправлення оновлено через REST API')),
+                );
+              }
+            },
+            child: ListView.builder(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.screen,
+                AppSpacing.lg,
+                AppSpacing.screen,
+                AppSpacing.sm,
               ),
-              OutlinedButton.icon(
-                onPressed: () => _toggleArchive(context),
-                style: pillButton,
-                icon: Icon(
-                  parcel.isArchived
-                      ? Icons.unarchive_outlined
-                      : Icons.archive_outlined,
-                  size: 18,
-                ),
-                label: Text(parcel.isArchived ? 'З архіву' : 'В архів'),
-              ),
-              TextButton.icon(
-                onPressed: () => _confirmDelete(context),
-                style: TextButton.styleFrom(
-                  foregroundColor: scheme.error,
-                  minimumSize: const Size(0, 40),
-                  textStyle: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-                icon: const Icon(Icons.delete_outline, size: 18),
-                label: const Text('Видалити'),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
+              itemCount: displayEvents.length,
+              itemBuilder: (context, index) {
+                final event = displayEvents[index];
+                final isFirst = index == 0;
+                final isLast = index == displayEvents.length - 1;
 
-class _TimelineItem extends StatelessWidget {
-  const _TimelineItem({
-    required this.event,
-    required this.isCurrent,
-    required this.isLast,
-  });
-
-  final TrackingEvent event;
-  final bool isCurrent;
-  final bool isLast;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final scheme = Theme.of(context).colorScheme;
-
-    final dot = Container(
-      width: 16,
-      height: 16,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: isCurrent ? scheme.primary : scheme.surface,
-        border: Border.all(
-          color: isCurrent ? scheme.primaryContainer : scheme.outline,
-          width: isCurrent ? 3 : 1.5,
-        ),
-      ),
-    );
-
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SizedBox(
-            width: 24,
-            child: Column(
-              children: [
-                const SizedBox(height: 2),
-                dot,
-                if (!isLast)
-                  Expanded(
-                    child: Container(width: 1.5, color: scheme.outlineVariant),
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.xl),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
+                return IntrinsicHeight(
+                  child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(
-                        child: Text(
-                          event.title,
-                          style: textTheme.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.w500,
-                          ),
+                      // Timeline indicator
+                      SizedBox(
+                        width: 24,
+                        child: Column(
+                          children: [
+                            Container(
+                              width: 12,
+                              height: 12,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: isFirst ? scheme.primary : Colors.transparent,
+                                border: Border.all(
+                                  color: isFirst ? scheme.primary : scheme.outline,
+                                  width: 2,
+                                ),
+                              ),
+                            ),
+                            if (!isLast)
+                              Expanded(
+                                child: Container(
+                                  width: 2,
+                                  color: scheme.outlineVariant,
+                                ),
+                              ),
+                          ],
                         ),
                       ),
-                      Text(
-                        event.time,
-                        style: textTheme.labelSmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
+                      const SizedBox(width: AppSpacing.md),
+                      // Text info
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: AppSpacing.lg),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      event['status']!,
+                                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                            fontWeight: isFirst ? FontWeight.w600 : FontWeight.normal,
+                                          ),
+                                    ),
+                                  ),
+                                  Text(
+                                    event['date']!,
+                                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                          color: scheme.onSurfaceVariant,
+                                        ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                event['city']!,
+                                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                      color: scheme.onSurfaceVariant,
+                                    ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    event.subtitle,
-                    style: textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
+                );
+              },
             ),
           ),
-        ],
-      ),
+        ),
+        // Action buttons row (FR-07)
+        SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.screen,
+              AppSpacing.xs,
+              AppSpacing.screen,
+              AppSpacing.md,
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    style: pillButton,
+                    onPressed: () => _share(context),
+                    icon: const Icon(Icons.share_outlined, size: 16),
+                    label: const Text('Поділитися'),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.xs),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    style: pillButton,
+                    onPressed: () => _toggleArchive(context),
+                    icon: Icon(
+                      parcel.isArchived ? Icons.unarchive_outlined : Icons.archive_outlined,
+                      size: 16,
+                    ),
+                    label: Text(parcel.isArchived ? 'З архіву' : 'В архів'),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.xs),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    style: pillButton.copyWith(
+                      side: WidgetStatePropertyAll(
+                        BorderSide(color: scheme.error.withOpacity(0.5)),
+                      ),
+                      foregroundColor: WidgetStatePropertyAll(scheme.error),
+                    ),
+                    onPressed: () => _confirmDelete(context),
+                    icon: const Icon(Icons.delete_outline, size: 16),
+                    label: const Text('Видалити'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

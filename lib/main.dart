@@ -14,7 +14,7 @@ import 'firebase_options.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // 1. Ініціалізація Firebase
+  // 1. Ініціалізація Firebase (Auth, Firestore, Storage, Analytics, Crashlytics)
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
@@ -38,8 +38,15 @@ Future<void> main() async {
         ChangeNotifierProvider<ProfileController>(
           create: (_) => ProfileController(authRepository),
         ),
-        ChangeNotifierProvider<ParcelsController>(
-          create: (_) => ParcelsController(),
+        ChangeNotifierProxyProvider<AuthRepository, ParcelsController>(
+          create: (ctx) => ParcelsController(
+            initialUserId: ctx.read<AuthRepository>().currentUser?.uid,
+          ),
+          update: (_, authRepo, parcelsCtrl) {
+            final uid = authRepo.currentUser?.uid;
+            parcelsCtrl?.updateUserId(uid);
+            return parcelsCtrl ?? ParcelsController(initialUserId: uid);
+          },
         ),
       ],
       child: const ParcelTrackApp(),

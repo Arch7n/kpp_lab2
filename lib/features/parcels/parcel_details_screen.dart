@@ -66,11 +66,12 @@ class _ParcelDetailsScreenState extends State<ParcelDetailsScreen> {
     );
 
     if (result == true && mounted) {
-      final updated = parcel.copyWith(
-        title: titleCtrl.text.trim().isNotEmpty ? titleCtrl.text.trim() : parcel.title,
-        shop: shopCtrl.text.trim().isNotEmpty ? shopCtrl.text.trim() : null,
-      );
-      context.read<ParcelsController>().updateParcel(updated);
+      final id = parcel.id ?? parcel.trackingNumber;
+      context.read<ParcelsController>().updateParcel(
+            id,
+            title: titleCtrl.text.trim().isNotEmpty ? titleCtrl.text.trim() : parcel.title,
+            shop: shopCtrl.text.trim().isNotEmpty ? shopCtrl.text.trim() : null,
+          );
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Дані посилки оновлено')),
@@ -84,12 +85,14 @@ class _ParcelDetailsScreenState extends State<ParcelDetailsScreen> {
 
     // Знаходимо актуальний екземпляр посилки в контролері
     final currentParcel = controller.activeParcels.firstWhere(
-      (p) => p.trackingNumber == widget.parcel.trackingNumber,
+      (p) => (p.id != null && p.id == widget.parcel.id) || p.trackingNumber == widget.parcel.trackingNumber,
       orElse: () => controller.archivedParcels.firstWhere(
-        (p) => p.trackingNumber == widget.parcel.trackingNumber,
+        (p) => (p.id != null && p.id == widget.parcel.id) || p.trackingNumber == widget.parcel.trackingNumber,
         orElse: () => widget.parcel,
       ),
     );
+
+    final id = currentParcel.id ?? currentParcel.trackingNumber;
 
     return DefaultTabController(
       length: 2,
@@ -97,6 +100,26 @@ class _ParcelDetailsScreenState extends State<ParcelDetailsScreen> {
         appBar: AppBar(
           title: Text(currentParcel.title),
           actions: [
+            IconButton(
+              icon: controller.isLoading
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.refresh),
+              tooltip: 'Оновити через REST API',
+              onPressed: controller.isLoading
+                  ? null
+                  : () async {
+                      await controller.refreshParcelTracking(currentParcel);
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Дані оновлено через REST API')),
+                        );
+                      }
+                    },
+            ),
             PopupMenuButton<String>(
               tooltip: 'Опції',
               icon: const Icon(Icons.more_vert),
@@ -107,12 +130,12 @@ class _ParcelDetailsScreenState extends State<ParcelDetailsScreen> {
                     break;
                   case 'archive':
                     if (currentParcel.isArchived) {
-                      controller.unarchiveParcel(currentParcel.trackingNumber);
+                      controller.unarchiveParcel(id);
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(content: Text('Відновлено з архіву')),
                       );
                     } else {
-                      controller.archiveParcel(currentParcel.trackingNumber);
+                      controller.archiveParcel(id);
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(content: Text('Переміщено в архів')),
                       );
@@ -120,7 +143,7 @@ class _ParcelDetailsScreenState extends State<ParcelDetailsScreen> {
                     Navigator.of(context).pop();
                     break;
                   case 'delete':
-                    controller.deleteParcel(currentParcel.trackingNumber);
+                    controller.deleteParcel(id);
                     Navigator.of(context).pop();
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
@@ -188,17 +211,17 @@ class _ParcelDetailsScreenState extends State<ParcelDetailsScreen> {
                 ),
                 child: _SummaryCard(parcel: currentParcel),
               ),
-              const TabBar(
+              TabBar(
                 tabs: [
-                  Tab(text: 'Історія'),
-                  Tab(text: 'Файли (3)'),
+                  const Tab(text: 'Історія'),
+                  Tab(text: 'Файли (${currentParcel.attachments.length})'),
                 ],
               ),
               Expanded(
                 child: TabBarView(
                   children: [
                     ParcelHistoryTab(parcel: currentParcel),
-                    const ParcelFilesTab(),
+                    ParcelFilesTab(parcel: currentParcel),
                   ],
                 ),
               ),
