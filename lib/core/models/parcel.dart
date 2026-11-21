@@ -1,9 +1,14 @@
 import 'carrier.dart';
+import 'parcel_attachment.dart';
 import 'parcel_status.dart';
+import 'tracking_event.dart';
 
-/// Immutable parcel model with serialization and copyWith support
+/// Comprehensive parcel model supporting Cloud Firestore sync,
+/// attachments, tracking history timeline and local serialization.
 class Parcel {
   const Parcel({
+    this.id,
+    this.userId,
     required this.title,
     required this.trackingNumber,
     required this.carrier,
@@ -14,7 +19,18 @@ class Parcel {
     this.branchTitle,
     this.branchAddress,
     this.storageNote,
+    this.weightKg,
+    this.costUah,
+    this.createdAt,
+    this.events = const [],
+    this.attachments = const [],
   });
+
+  /// Firestore document ID or unique identifier
+  final String? id;
+
+  /// Firebase Auth UID of the owner
+  final String? userId;
 
   final String title;
   final String trackingNumber;
@@ -29,7 +45,19 @@ class Parcel {
   final String? branchAddress;
   final String? storageNote;
 
+  final double? weightKg;
+  final double? costUah;
+  final DateTime? createdAt;
+
+  /// Timeline checkpoint events
+  final List<TrackingEvent> events;
+
+  /// Files & media attached to this parcel
+  final List<ParcelAttachment> attachments;
+
   Parcel copyWith({
+    String? id,
+    String? userId,
     String? title,
     String? trackingNumber,
     Carrier? carrier,
@@ -40,8 +68,15 @@ class Parcel {
     String? branchTitle,
     String? branchAddress,
     String? storageNote,
+    double? weightKg,
+    double? costUah,
+    DateTime? createdAt,
+    List<TrackingEvent>? events,
+    List<ParcelAttachment>? attachments,
   }) {
     return Parcel(
+      id: id ?? this.id,
+      userId: userId ?? this.userId,
       title: title ?? this.title,
       trackingNumber: trackingNumber ?? this.trackingNumber,
       carrier: carrier ?? this.carrier,
@@ -52,11 +87,18 @@ class Parcel {
       branchTitle: branchTitle ?? this.branchTitle,
       branchAddress: branchAddress ?? this.branchAddress,
       storageNote: storageNote ?? this.storageNote,
+      weightKg: weightKg ?? this.weightKg,
+      costUah: costUah ?? this.costUah,
+      createdAt: createdAt ?? this.createdAt,
+      events: events ?? this.events,
+      attachments: attachments ?? this.attachments,
     );
   }
 
-  Map<String, dynamic> toJson() {
+  Map<String, dynamic> toFirestore() {
     return {
+      'id': id,
+      'userId': userId,
       'title': title,
       'trackingNumber': trackingNumber,
       'carrier': carrier.name,
@@ -67,27 +109,60 @@ class Parcel {
       'branchTitle': branchTitle,
       'branchAddress': branchAddress,
       'storageNote': storageNote,
+      'weightKg': weightKg,
+      'costUah': costUah,
+      'createdAt': (createdAt ?? DateTime.now()).toIso8601String(),
+      'events': events.map((e) => e.toMap()).toList(),
+      'attachments': attachments.map((a) => a.toFirestore()).toList(),
     };
   }
 
-  factory Parcel.fromJson(Map<String, dynamic> json) {
+  factory Parcel.fromFirestore(Map<String, dynamic> data, [String? docId]) {
+    final rawEvents = data['events'] as List<dynamic>?;
+    final eventsList = rawEvents != null
+        ? rawEvents
+            .map((e) => TrackingEvent.fromMap(e as Map<String, dynamic>))
+            .toList()
+        : <TrackingEvent>[];
+
+    final rawAttachments = data['attachments'] as List<dynamic>?;
+    final attachmentsList = rawAttachments != null
+        ? rawAttachments
+            .map((a) => ParcelAttachment.fromFirestore(a as Map<String, dynamic>))
+            .toList()
+        : <ParcelAttachment>[];
+
     return Parcel(
-      title: json['title'] as String? ?? '',
-      trackingNumber: json['trackingNumber'] as String? ?? '',
+      id: docId ?? data['id'] as String?,
+      userId: data['userId'] as String?,
+      title: data['title'] as String? ?? '',
+      trackingNumber: data['trackingNumber'] as String? ?? '',
       carrier: Carrier.values.firstWhere(
-        (c) => c.name == json['carrier'],
+        (c) => c.name == data['carrier'],
         orElse: () => Carrier.novaPoshta,
       ),
       status: ParcelStatus.values.firstWhere(
-        (s) => s.name == json['status'],
+        (s) => s.name == data['status'],
         orElse: () => ParcelStatus.inTransit,
       ),
-      updatedAt: json['updatedAt'] as String? ?? '',
-      shop: json['shop'] as String?,
-      isArchived: json['isArchived'] as bool? ?? false,
-      branchTitle: json['branchTitle'] as String?,
-      branchAddress: json['branchAddress'] as String?,
-      storageNote: json['storageNote'] as String?,
+      updatedAt: data['updatedAt'] as String? ?? '',
+      shop: data['shop'] as String?,
+      isArchived: data['isArchived'] as bool? ?? false,
+      branchTitle: data['branchTitle'] as String?,
+      branchAddress: data['branchAddress'] as String?,
+      storageNote: data['storageNote'] as String?,
+      weightKg: (data['weightKg'] as num?)?.toDouble(),
+      costUah: (data['costUah'] as num?)?.toDouble(),
+      createdAt: data['createdAt'] != null
+          ? DateTime.tryParse(data['createdAt'] as String)
+          : null,
+      events: eventsList,
+      attachments: attachmentsList,
     );
   }
+
+  Map<String, dynamic> toJson() => toFirestore();
+
+  factory Parcel.fromJson(Map<String, dynamic> json) =>
+      Parcel.fromFirestore(json, json['id'] as String?);
 }
