@@ -1,176 +1,438 @@
+import 'dart:io';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:provider/provider.dart';
 
-import '../../../core/data/mock_data.dart';
+import '../../../core/models/parcel.dart';
+import '../../../core/models/parcel_attachment.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
-import '../../../core/widgets/widgets.dart';
+import '../parcels_controller.dart';
 
-/// "Файли" tab: photo previews, an attached PDF and a file being uploaded
-class ParcelFilesTab extends StatelessWidget {
-  const ParcelFilesTab({super.key});
+/// Tab for displaying and managing parcel attachments (photos, invoices, receipts)
+/// stored in Firebase Cloud Storage according to Lab 2 Fig. 2.10 and Lab 6 Task 8.
+class ParcelFilesTab extends StatefulWidget {
+  const ParcelFilesTab({super.key, required this.parcel});
+
+  final Parcel parcel;
 
   @override
-  Widget build(BuildContext context) {
-    const photos = MockData.parcelPhotos;
+  State<ParcelFilesTab> createState() => _ParcelFilesTabState();
+}
 
-    return Column(
-      children: [
-        Expanded(
-          child: ListView(
-            padding: const EdgeInsets.all(AppSpacing.screen),
+class _ParcelFilesTabState extends State<ParcelFilesTab> {
+  bool _isUploading = false;
+  String? _uploadingFileName;
+
+  Future<void> _pickImage(ImageSource source) async {
+    final picker = ImagePicker();
+    final xFile = await picker.pickImage(
+      source: source,
+      maxWidth: 1920,
+      maxHeight: 1920,
+      imageQuality: 85,
+    );
+    if (xFile == null) return;
+
+    await _uploadSelectedFile(File(xFile.path), xFile.name);
+  }
+
+  Future<void> _pickDocument() async {
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['pdf', 'png', 'jpg', 'jpeg', 'doc', 'docx'],
+    );
+    if (result == null || result.files.single.path == null) return;
+
+    final file = File(result.files.single.path!);
+    final name = result.files.single.name;
+    await _uploadSelectedFile(file, name);
+  }
+
+  Future<void> _uploadSelectedFile(File file, String fileName) async {
+    setState(() {
+      _isUploading = true;
+      _uploadingFileName = fileName;
+    });
+
+    try {
+      final ctrl = context.read<ParcelsController>();
+      await ctrl.uploadAttachment(
+        parcel: widget.parcel,
+        file: file,
+        fileName: fileName,
+      );
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Файл «$fileName» успішно завантажено')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Помилка завантаження файлу: $e'),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isUploading = false;
+          _uploadingFileName = null;
+        });
+      }
+    }
+  }
+
+  void _showAddFileDialog(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Row(
-                children: [
-                  for (var i = 0; i < photos.length; i++) ...[
-                    if (i > 0) const SizedBox(width: AppSpacing.sm),
-                    Expanded(child: _PhotoThumb(name: photos[i])),
-                  ],
-                ],
+              Text(
+                'Додати файл до посилки',
+                style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
               ),
-              const SizedBox(height: AppSpacing.lg),
-              const _FileTile(name: 'Чек_Rozetka.pdf', details: 'PDF, 248 КБ'),
-              const SizedBox(height: AppSpacing.sm),
-              const _UploadingTile(name: 'Накладна.jpg', progress: 0.6),
+              const SizedBox(height: 16),
+              ListTile(
+                leading: const Icon(Icons.camera_alt_outlined),
+                title: const Text('Зробити фото з камери'),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _pickImage(ImageSource.camera);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.photo_library_outlined),
+                title: const Text('Вибрати зображення з галереї'),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _pickImage(ImageSource.gallery);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.attach_file_outlined),
+                title: const Text('Вибрати документ (PDF, накладна, чек)'),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _pickDocument();
+                },
+              ),
+              const SizedBox(height: 8),
             ],
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.screen,
-            AppSpacing.sm,
-            AppSpacing.screen,
-            AppSpacing.lg,
-          ),
-          child: PrimaryButton(
-            label: 'Додати файл',
-            icon: Icons.add,
-            tonal: true,
-            onPressed: () {},
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _PhotoThumb extends StatelessWidget {
-  const _PhotoThumb({required this.name});
-
-  final String name;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Column(
-      children: [
-        AspectRatio(
-          aspectRatio: 1,
-          child: Container(
-            decoration: BoxDecoration(
-              color: scheme.surfaceContainerHighest,
-              borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
-            ),
-            child: Icon(Icons.image_outlined, color: scheme.onSurfaceVariant),
-          ),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          name,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: Theme.of(context).textTheme.labelSmall,
-        ),
-      ],
-    );
-  }
-}
-
-class _FileTile extends StatelessWidget {
-  const _FileTile({required this.name, required this.details});
-
-  final String name;
-  final String details;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Material(
-      color: scheme.surfaceContainer,
-      borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-      clipBehavior: Clip.antiAlias,
-      child: ListTile(
-        leading: const Icon(
-          Icons.picture_as_pdf_outlined,
-          color: AppColors.danger,
-        ),
-        title: Text(name),
-        subtitle: Text(details),
-        trailing: IconButton(
-          onPressed: () {},
-          tooltip: 'Дії з файлом',
-          icon: const Icon(Icons.more_vert),
-        ),
-        onTap: () {},
       ),
     );
   }
-}
 
-class _UploadingTile extends StatelessWidget {
-  const _UploadingTile({required this.name, required this.progress});
-
-  final String name;
-
-  /// Upload progress from 0.0 to 1.0
-  final double progress;
+  void _previewAttachment(ParcelAttachment attachment) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => Dialog(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      attachment.fileName,
+                      style: Theme.of(ctx).textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close),
+                    onPressed: () => Navigator.of(ctx).pop(),
+                  ),
+                ],
+              ),
+            ),
+            if (attachment.isImage && attachment.fileUrl.isNotEmpty)
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 360),
+                child: Image.network(
+                  attachment.fileUrl,
+                  fit: BoxFit.contain,
+                  loadingBuilder: (context, child, progress) {
+                    if (progress == null) return child;
+                    return const Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(32),
+                        child: CircularProgressIndicator(),
+                      ),
+                    );
+                  },
+                  errorBuilder: (context, error, stackTrace) => const Center(
+                    child: Padding(
+                      padding: EdgeInsets.all(32),
+                      child: Icon(Icons.broken_image, size: 48),
+                    ),
+                  ),
+                ),
+              )
+            else
+              Padding(
+                padding: const EdgeInsets.all(32),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      attachment.isPdf ? Icons.picture_as_pdf : Icons.insert_drive_file,
+                      size: 64,
+                      color: attachment.isPdf ? Colors.red : Colors.blue,
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      attachment.fileName,
+                      style: Theme.of(ctx).textTheme.bodyMedium,
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Розмір: ${attachment.formattedSize}',
+                      style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
+                            color: Colors.grey,
+                          ),
+                    ),
+                  ],
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: OutlinedButton.icon(
+                onPressed: () async {
+                  final ctrl = context.read<ParcelsController>();
+                  await ctrl.deleteAttachment(
+                    parcel: widget.parcel,
+                    attachment: attachment,
+                  );
+                  if (ctx.mounted) Navigator.of(ctx).pop();
+                },
+                icon: const Icon(Icons.delete_outline, color: Colors.red),
+                label: const Text('Видалити файл', style: TextStyle(color: Colors.red)),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
+    final attachments = widget.parcel.attachments;
 
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 8, 4, 12),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainer,
-        borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+    final imageAttachments = attachments.where((a) => a.isImage).toList();
+    final docAttachments = attachments.where((a) => !a.isImage).toList();
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.screen,
+        AppSpacing.md,
+        AppSpacing.screen,
+        AppSpacing.xxl,
       ),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              Icon(Icons.image_outlined, color: scheme.onSurfaceVariant),
-              const SizedBox(width: AppSpacing.lg),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(name, style: textTheme.titleSmall),
-                    Text(
-                      'Завантаження... ${(progress * 100).round()}%',
-                      style: textTheme.labelSmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
+      children: [
+        // Gallery row for photo attachments
+        if (imageAttachments.isNotEmpty) ...[
+          Text('Фотографії', style: textTheme.titleSmall),
+          const SizedBox(height: AppSpacing.sm),
+          SizedBox(
+            height: 110,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: imageAttachments.length,
+              separatorBuilder: (_, __) => const SizedBox(width: AppSpacing.sm),
+              itemBuilder: (ctx, idx) {
+                final att = imageAttachments[idx];
+                return GestureDetector(
+                  onTap: () => _previewAttachment(att),
+                  child: Container(
+                    width: 100,
+                    decoration: BoxDecoration(
+                      color: scheme.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: scheme.outlineVariant),
                     ),
-                  ],
-                ),
-              ),
-              IconButton(
-                onPressed: () {},
-                tooltip: 'Скасувати',
-                icon: const Icon(Icons.close),
-              ),
-            ],
-          ),
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(4),
-              child: LinearProgressIndicator(value: progress, minHeight: 4),
+                    clipBehavior: Clip.antiAlias,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          child: att.fileUrl.isNotEmpty
+                              ? Image.network(
+                                  att.fileUrl,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, __, ___) => const Center(
+                                    child: Icon(Icons.photo, color: Colors.grey),
+                                  ),
+                                )
+                              : const Center(
+                                  child: Icon(Icons.photo, color: Colors.grey),
+                                ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 4,
+                            vertical: 2,
+                          ),
+                          color: scheme.surface,
+                          child: Text(
+                            att.fileName,
+                            style: textTheme.bodySmall?.copyWith(fontSize: 10),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
             ),
           ),
+          const SizedBox(height: AppSpacing.md),
         ],
-      ),
+
+        // Document attachments
+        if (docAttachments.isNotEmpty) ...[
+          Text('Документи та чеки', style: textTheme.titleSmall),
+          const SizedBox(height: AppSpacing.xs),
+          for (final att in docAttachments)
+            Card(
+              margin: const EdgeInsets.only(bottom: AppSpacing.xs),
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                side: BorderSide(color: scheme.outlineVariant),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: ListTile(
+                onTap: () => _previewAttachment(att),
+                leading: Icon(
+                  att.isPdf ? Icons.picture_as_pdf : Icons.description,
+                  color: att.isPdf ? Colors.red : AppColors.primary,
+                  size: 32,
+                ),
+                title: Text(att.fileName, maxLines: 1, overflow: TextOverflow.ellipsis),
+                subtitle: Text(
+                  '${att.isPdf ? 'PDF, ' : ''}${att.formattedSize}',
+                  style: textTheme.bodySmall,
+                ),
+                trailing: IconButton(
+                  icon: const Icon(Icons.more_vert),
+                  onPressed: () => _previewAttachment(att),
+                ),
+              ),
+            ),
+          const SizedBox(height: AppSpacing.sm),
+        ],
+
+        // Uploading indicator card
+        if (_isUploading)
+          Card(
+            margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+            color: scheme.primaryContainer.withOpacity(0.3),
+            elevation: 0,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          _uploadingFileName ?? 'Завантаження файлу...',
+                          style: textTheme.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  const LinearProgressIndicator(),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Завантаження у Firebase Cloud Storage...',
+                    style: textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+        // Empty state
+        if (attachments.isEmpty && !_isUploading)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 32),
+            child: Center(
+              child: Column(
+                children: [
+                  Icon(
+                    Icons.folder_open_outlined,
+                    size: 48,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Немає прикріплених файлів',
+                    style: textTheme.bodyMedium?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Додайте фото товару, чек або квитанцію',
+                    style: textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+        const SizedBox(height: AppSpacing.md),
+        FilledButton.tonalIcon(
+          onPressed: _isUploading ? null : () => _showAddFileDialog(context),
+          icon: const Icon(Icons.add),
+          label: const Text('Додати файл'),
+        ),
+      ],
     );
   }
 }
