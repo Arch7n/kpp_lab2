@@ -29,7 +29,7 @@ class _ParcelDetailsScreenState extends State<ParcelDetailsScreen> {
     AnalyticsService.instance.logParcelOpened(status: widget.parcel.status.name);
   }
 
-  Future<void> _editParcel(BuildContext context, Parcel parcel) async {
+  Future<void> _editParcel(Parcel parcel) async {
     final titleCtrl = TextEditingController(text: parcel.title);
     final shopCtrl = TextEditingController(text: parcel.shop ?? '');
 
@@ -126,7 +126,7 @@ class _ParcelDetailsScreenState extends State<ParcelDetailsScreen> {
               onSelected: (value) {
                 switch (value) {
                   case 'edit':
-                    _editParcel(context, currentParcel);
+                    _editParcel(currentParcel);
                     break;
                   case 'archive':
                     if (currentParcel.isArchived) {

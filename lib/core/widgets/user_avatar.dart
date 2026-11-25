@@ -29,7 +29,7 @@ class UserAvatar extends StatelessWidget {
       backgroundColor: scheme.primaryContainer,
       foregroundColor: scheme.onPrimaryContainer,
       foregroundImage: hasPhoto ? NetworkImage(photoUrl!.trim()) : null,
-      onForegroundImageError: hasPhoto ? (_, __) {} : null,
+      onForegroundImageError: hasPhoto ? (error, stack) {} : null,
       child: Text(
         initials,
         style: TextStyle(fontSize: radius * 0.75, fontWeight: FontWeight.w500),

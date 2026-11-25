@@ -95,7 +95,6 @@ class TrackingApiService {
       case '1':
       case '2':
       case '3':
-        return ParcelStatus.created;
       case '4':
       case '5':
       case '6':
@@ -120,7 +119,6 @@ class TrackingApiService {
     String trackingNumber,
     Carrier carrier,
   ) {
-    final now = DateTime.now();
     final events = _generateCheckpoints(trackingNumber, carrier, ParcelStatus.atBranch, 'Львів');
     return TrackingApiResponse(
       status: ParcelStatus.atBranch,
@@ -170,7 +168,7 @@ class TrackingApiService {
       ),
       TrackingEvent(
         id: 'ev-4',
-        status: ParcelStatus.created,
+        status: ParcelStatus.inTransit,
         title: 'Відправлено',
         description: 'Київ, відділення №1',
         location: 'Київ, вул. Хрещатик, 22',
@@ -179,7 +177,7 @@ class TrackingApiService {
       ),
       TrackingEvent(
         id: 'ev-5',
-        status: ParcelStatus.created,
+        status: ParcelStatus.inTransit,
         title: 'Створено накладну',
         description: 'Відправник: інтернет-магазин',
         location: 'Київ',

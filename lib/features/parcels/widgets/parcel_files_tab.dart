@@ -261,7 +261,7 @@ class _ParcelFilesTabState extends State<ParcelFilesTab> {
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               itemCount: imageAttachments.length,
-              separatorBuilder: (_, __) => const SizedBox(width: AppSpacing.sm),
+              separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.sm),
               itemBuilder: (ctx, idx) {
                 final att = imageAttachments[idx];
                 return GestureDetector(
@@ -282,7 +282,7 @@ class _ParcelFilesTabState extends State<ParcelFilesTab> {
                               ? Image.network(
                                   att.fileUrl,
                                   fit: BoxFit.cover,
-                                  errorBuilder: (_, __, ___) => const Center(
+                                  errorBuilder: (c, err, st) => const Center(
                                     child: Icon(Icons.photo, color: Colors.grey),
                                   ),
                                 )
@@ -330,7 +330,7 @@ class _ParcelFilesTabState extends State<ParcelFilesTab> {
                 onTap: () => _previewAttachment(att),
                 leading: Icon(
                   att.isPdf ? Icons.picture_as_pdf : Icons.description,
-                  color: att.isPdf ? Colors.red : AppColors.primary,
+                  color: att.isPdf ? Colors.red : AppColors.brand,
                   size: 32,
                 ),
                 title: Text(att.fileName, maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -351,7 +351,7 @@ class _ParcelFilesTabState extends State<ParcelFilesTab> {
         if (_isUploading)
           Card(
             margin: const EdgeInsets.only(bottom: AppSpacing.sm),
-            color: scheme.primaryContainer.withOpacity(0.3),
+            color: scheme.primaryContainer.withValues(alpha: 0.3),
             elevation: 0,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),

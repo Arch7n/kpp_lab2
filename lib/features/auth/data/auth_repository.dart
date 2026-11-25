@@ -115,6 +115,14 @@ class AuthRepository {
         return cred.additionalUserInfo?.isNewUser ?? false;
       });
 
+  /// Прив'язка Google до існуючого акаунта
+  Future<void> linkGoogle() => _guard(() async {
+        final provider = GoogleAuthProvider()
+          ..setCustomParameters({'prompt': 'select_account'});
+        await _requireUser().linkWithProvider(provider);
+        await _requireUser().reload();
+      });
+
   Future<void> signOut() => _guard(() => _auth.signOut());
 
   Future<void> sendPasswordReset(String email) =>

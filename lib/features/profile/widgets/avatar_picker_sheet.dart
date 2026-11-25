@@ -62,14 +62,15 @@ class _AvatarPickerSheetState extends State<AvatarPickerSheet> {
       imageQuality: 85,
     );
     if (xFile == null) return;
+    if (!mounted) return;
 
     final user = context.read<AuthRepository>().currentUser;
     if (user == null) return;
+    final ctrl = context.read<ProfileController>();
 
     setState(() => _isUploading = true);
 
     try {
-      final ctrl = context.read<ProfileController>();
       final uploadedUrl = await ctrl.uploadAvatar(
         userId: user.uid,
         file: File(xFile.path),
@@ -190,6 +191,7 @@ class _AvatarPickerSheetState extends State<AvatarPickerSheet> {
                         ),
                       ),
                       child: UserAvatar(
+                        initials: '',
                         photoUrl: kAvatarPresets[i],
                         radius: 26,
                       ),
@@ -206,7 +208,7 @@ class _AvatarPickerSheetState extends State<AvatarPickerSheet> {
             child: AppTextField(
               controller: _urlCtrl,
               label: 'Або введіть власне HTTPS-посилання',
-              hint: 'https://example.com/avatar.png',
+              helperText: 'https://example.com/avatar.png',
               keyboardType: TextInputType.url,
               validator: (v) {
                 final t = v?.trim() ?? '';
@@ -223,7 +225,7 @@ class _AvatarPickerSheetState extends State<AvatarPickerSheet> {
                 children: [
                   Text('Попередній перегляд:', style: theme.textTheme.bodySmall),
                   const SizedBox(height: 6),
-                  UserAvatar(photoUrl: _customUrl, radius: 32),
+                  UserAvatar(initials: '', photoUrl: _customUrl, radius: 32),
                 ],
               ),
             ),

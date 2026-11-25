@@ -86,13 +86,17 @@ class ParcelHistoryTab extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final ctrl = context.watch<ParcelsController>();
 
-    final displayEvents = parcel.events.isNotEmpty
-        ? parcel.events.map((e) => {
+    final List<Map<String, String>> displayEvents = parcel.events.isNotEmpty
+        ? parcel.events.map((e) => <String, String>{
               'status': e.title,
               'city': e.description,
               'date': e.formattedDate,
             }).toList()
-        : MockData.trackingHistory;
+        : MockData.trackingHistory.map((e) => <String, String>{
+              'status': e.title,
+              'city': e.subtitle,
+              'date': e.time,
+            }).toList();
 
     final pillButton = OutlinedButton.styleFrom(
       minimumSize: const Size(0, 40),
@@ -240,7 +244,7 @@ class ParcelHistoryTab extends StatelessWidget {
                   child: OutlinedButton.icon(
                     style: pillButton.copyWith(
                       side: WidgetStatePropertyAll(
-                        BorderSide(color: scheme.error.withOpacity(0.5)),
+                        BorderSide(color: scheme.error.withValues(alpha: 0.5)),
                       ),
                       foregroundColor: WidgetStatePropertyAll(scheme.error),
                     ),

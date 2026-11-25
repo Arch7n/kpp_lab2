@@ -226,7 +226,6 @@ class ParcelsController extends ChangeNotifier {
 
     AnalyticsService.instance.logParcelAdded(
       carrier: parcelWithUser.carrier.name,
-      shop: parcelWithUser.shop,
     );
 
     try {
@@ -273,7 +272,7 @@ class ParcelsController extends ChangeNotifier {
 
   Future<void> archiveParcel(String id) async {
     final index = _activeParcels.indexWhere((p) => (p.id ?? p.trackingNumber) == id);
-    if (index == null || index == -1) return;
+    if (index == -1) return;
 
     final parcel = _activeParcels.removeAt(index);
     final archived = parcel.copyWith(isArchived: true);
@@ -288,7 +287,7 @@ class ParcelsController extends ChangeNotifier {
 
   Future<void> unarchiveParcel(String id) async {
     final index = _archivedParcels.indexWhere((p) => (p.id ?? p.trackingNumber) == id);
-    if (index == null || index == -1) return;
+    if (index == -1) return;
 
     final parcel = _archivedParcels.removeAt(index);
     final unarchived = parcel.copyWith(isArchived: false);
