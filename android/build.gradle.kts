@@ -15,6 +15,28 @@ subprojects {
     val newSubprojectBuildDir: Directory = newBuildDir.dir(project.name)
     project.layout.buildDirectory.value(newSubprojectBuildDir)
 }
+
+subprojects {
+    afterEvaluate {
+        val android = project.extensions.findByName("android")
+        if (android != null) {
+            for (method in android.javaClass.methods) {
+                if (method.name in listOf("compileSdkVersion", "setCompileSdkVersion", "setCompileSdk")) {
+                    if (method.parameterCount == 1) {
+                        try {
+                            if (method.parameterTypes[0] == String::class.java) {
+                                method.invoke(android, "android-36")
+                            } else {
+                                method.invoke(android, 36)
+                            }
+                        } catch (_: Exception) {}
+                    }
+                }
+            }
+        }
+    }
+}
+
 subprojects {
     project.evaluationDependsOn(":app")
 }
