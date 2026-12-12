@@ -1,23 +1,18 @@
+// ignore_for_file: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
-import '../../core/data/mock_data.dart';
-import '../../core/models/carrier.dart';
 import '../../core/models/parcel.dart';
-import '../../core/models/parcel_status.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/widgets/widgets.dart';
+import 'parcels_controller.dart';
 
-/// List of active parcels with filter chips over the hardcoded data
-class ParcelsScreen extends StatefulWidget {
+/// List of active parcels with filter chips, search and sorting (managed by ParcelsController)
+class ParcelsScreen extends StatelessWidget {
   const ParcelsScreen({super.key, this.onOpenParcel});
 
   final ValueChanged<Parcel>? onOpenParcel;
 
-  @override
-  State<ParcelsScreen> createState() => _ParcelsScreenState();
-}
-
-class _ParcelsScreenState extends State<ParcelsScreen> {
   static const List<String> _filters = [
     'Усі',
     'Нова пошта',
@@ -28,29 +23,54 @@ class _ParcelsScreenState extends State<ParcelsScreen> {
     'Проблемні',
   ];
 
-  int _selectedFilter = 0;
-
-  bool _matchesFilter(Parcel parcel) => switch (_selectedFilter) {
-        1 => parcel.carrier == Carrier.novaPoshta,
-        2 => parcel.carrier == Carrier.ukrposhta,
-        3 => parcel.carrier == Carrier.meest,
-        4 => parcel.status == ParcelStatus.inTransit,
-        5 => parcel.status == ParcelStatus.atBranch,
-        6 => parcel.status == ParcelStatus.returned,
-        _ => true,
-      };
+  void _showSortSheet(BuildContext context, ParcelsController controller) {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Сортування посилок',
+                style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+              ),
+              const SizedBox(height: 8),
+              for (final option in ParcelSortOption.values)
+                RadioListTile<ParcelSortOption>(
+                  value: option,
+                  groupValue: controller.sortOption,
+                  title: Text(option.label),
+                  onChanged: (val) {
+                    if (val != null) {
+                      controller.setSortOption(val);
+                      Navigator.of(ctx).pop();
+                    }
+                  },
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    final openParcel = widget.onOpenParcel;
-    final parcels = MockData.activeParcels.where(_matchesFilter);
+    final controller = context.watch<ParcelsController>();
+    final parcels = controller.filteredActiveParcels;
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Посилки'),
         actions: [
           IconButton(
-            onPressed: () {},
+            onPressed: () => _showSortSheet(context, controller),
             tooltip: 'Сортування',
             icon: const Icon(Icons.sort),
           ),
@@ -65,7 +85,10 @@ class _ParcelsScreenState extends State<ParcelsScreen> {
           AppSpacing.lg,
         ),
         children: [
-          const AppSearchField(hintText: 'Пошук за номером або назвою'),
+          AppSearchField(
+            hintText: 'Пошук за номером або назвою',
+            onChanged: controller.setSearchQuery,
+          ),
           const SizedBox(height: AppSpacing.md),
           Wrap(
             spacing: AppSpacing.sm,
@@ -74,8 +97,8 @@ class _ParcelsScreenState extends State<ParcelsScreen> {
               for (var i = 0; i < _filters.length; i++)
                 FilterChip(
                   label: Text(_filters[i]),
-                  selected: i == _selectedFilter,
-                  onSelected: (_) => setState(() => _selectedFilter = i),
+                  selected: i == controller.selectedFilterIndex,
+                  onSelected: (_) => controller.setFilterIndex(i),
                 ),
             ],
           ),
@@ -85,13 +108,22 @@ class _ParcelsScreenState extends State<ParcelsScreen> {
               padding: const EdgeInsets.only(bottom: AppSpacing.sm),
               child: ParcelCard(
                 parcel: parcel,
-                onTap: openParcel == null ? null : () => openParcel(parcel),
+                onTap: onOpenParcel == null ? null : () => onOpenParcel!(parcel),
               ),
             ),
           if (parcels.isEmpty)
-            const Padding(
-              padding: EdgeInsets.only(top: AppSpacing.xxl),
-              child: Center(child: Text('Посилок не знайдено')),
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.xxl),
+              child: Center(
+                child: Text(
+                  controller.searchQuery.isNotEmpty
+                      ? 'Нічого не знайдено за запитом «${controller.searchQuery}»'
+                      : 'Посилок не знайдено',
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                ),
+              ),
             ),
         ],
       ),

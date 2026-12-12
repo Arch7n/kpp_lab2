@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/utils/validators.dart';
-import '../../../core/widgets/form_widgets.dart';
+import '../../../core/widgets/widgets.dart';
 import '../profile_controller.dart';
 
 /// Діалог повторної автентифікації (для помилки requires-recent-login).
@@ -65,12 +65,13 @@ class _ReauthDialogState extends State<ReauthDialog> {
               ),
               const SizedBox(height: 16),
               ErrorBanner(profile.errorMessage),
-              PasswordFormField(
+              AppTextField(
                 controller: _passwordCtrl,
                 label: 'Поточний пароль',
+                isPassword: true,
                 enabled: !profile.isLoading,
                 validator: Validators.requiredPassword,
-                onSubmitted: _submit,
+                onFieldSubmitted: (_) => _submit(),
               ),
             ],
           ),

@@ -4,6 +4,7 @@ library;
 export 'app_search_field.dart';
 export 'app_text_field.dart';
 export 'carrier_avatar.dart';
+export 'form_widgets.dart';
 export 'icon_badge.dart';
 export 'info_banner.dart';
 export 'inline_link.dart';

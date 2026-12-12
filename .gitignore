@@ -4,6 +4,7 @@
 *.pyc
 *.swp
 .DS_Store
+*.docx
 .atom/
 .build/
 .buildlog/
@@ -31,6 +32,8 @@ migrate_working_dir/
 .pub-cache/
 .pub/
 /build/
+**/android/build/
+.gradle/
 /coverage/
 
 # Symbolication related

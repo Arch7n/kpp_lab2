@@ -8,12 +8,12 @@ class InlineLink extends StatelessWidget {
     super.key,
     required this.text,
     required this.linkText,
-    required this.onTap,
+    this.onTap,
   });
 
   final String text;
   final String linkText;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {

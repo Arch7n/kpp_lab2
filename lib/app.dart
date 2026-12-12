@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 
+import 'core/services/analytics_service.dart';
 import 'core/theme/app_theme.dart';
-import 'features/auth/login_screen.dart';
+import 'features/auth/auth_gate.dart';
 
 class ParcelTrackApp extends StatelessWidget {
   const ParcelTrackApp({super.key});
@@ -14,7 +15,10 @@ class ParcelTrackApp extends StatelessWidget {
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
       themeMode: ThemeMode.system,
-      home: const LoginScreen(),
+      navigatorObservers: [
+        AnalyticsService.instance.observer,
+      ],
+      home: const AuthGate(),
     );
   }
 }

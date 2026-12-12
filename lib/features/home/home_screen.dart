@@ -1,15 +1,17 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../core/data/mock_data.dart';
 import '../../core/models/parcel.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/widgets/widgets.dart';
+import '../auth/data/auth_repository.dart';
+import '../parcels/parcels_controller.dart';
 
 /// Home screen: greeting, parcel summary and the latest status changes
 ///
-/// The screen does not know about routes: navigation actions are passed in
-/// as callbacks by MainShell, so the same widget works in any context
+/// Managed reactively via Provider (AuthRepository and ParcelsController)
 class HomeScreen extends StatelessWidget {
   const HomeScreen({
     super.key,
@@ -22,15 +24,20 @@ class HomeScreen extends StatelessWidget {
   final VoidCallback? onAddParcel;
   final ValueChanged<Parcel>? onOpenParcel;
 
-  /// Hardcoded user name instead of data from a backend
-  static const String _userName = MockData.userGreetingName;
-
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
     final openParcel = onOpenParcel;
-    final recentParcels = MockData.activeParcels.take(3);
+
+    final user = context.watch<AuthRepository>().currentUser;
+    final userName = (user?.displayName?.isNotEmpty == true)
+        ? user!.displayName!
+        : (user?.email?.split('@').first ?? MockData.userGreetingName);
+    final userInitial = user?.initial ?? MockData.userInitial;
+
+    final parcelsCtrl = context.watch<ParcelsController>();
+    final recentParcels = parcelsCtrl.activeParcels.take(3);
 
     return Scaffold(
       appBar: AppBar(
@@ -41,12 +48,15 @@ class HomeScreen extends StatelessWidget {
             tooltip: 'Сповіщення',
             icon: const Icon(Icons.notifications_none),
           ),
-          const Padding(
-            padding: EdgeInsets.only(
+          Padding(
+            padding: const EdgeInsets.only(
               left: AppSpacing.xs,
               right: AppSpacing.screen,
             ),
-            child: UserAvatar(initials: MockData.userInitial),
+            child: UserAvatar(
+              initials: userInitial,
+              photoUrl: user?.photoUrl,
+            ),
           ),
         ],
       ),
@@ -63,27 +73,42 @@ class HomeScreen extends StatelessWidget {
           96,
         ),
         children: [
-          Text('Привіт, $_userName!', style: textTheme.headlineSmall),
+          Text('Привіт, $userName!', style: textTheme.headlineSmall),
           const SizedBox(height: AppSpacing.xs),
           Text(
-            'У вас ${MockData.activeParcelsCount} активних посилок',
+            'У вас ${parcelsCtrl.activeCount} активних посилок',
             style: textTheme.bodySmall?.copyWith(
               color: scheme.onSurfaceVariant,
             ),
           ),
           const SizedBox(height: AppSpacing.lg),
-          const _SummaryGrid(),
+          _SummaryGrid(
+            inTransit: parcelsCtrl.inTransitCount,
+            atBranch: parcelsCtrl.atBranchCount,
+            attention: parcelsCtrl.attentionCount,
+          ),
           const SizedBox(height: AppSpacing.sm),
           SectionHeader(
             title: 'Останні зміни',
             actionLabel: 'Усі',
             onAction: onSeeAll,
           ),
-          // collection-for: one tile per parcel.
           for (final parcel in recentParcels)
             ParcelTile(
               parcel: parcel,
               onTap: openParcel == null ? null : () => openParcel(parcel),
+            ),
+          if (recentParcels.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.xl),
+              child: Center(
+                child: Text(
+                  'Немає активних відправлень',
+                  style: textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
             ),
         ],
       ),
@@ -93,27 +118,35 @@ class HomeScreen extends StatelessWidget {
 
 /// 2x2 grid of summary cards built from Row + Expanded
 class _SummaryGrid extends StatelessWidget {
-  const _SummaryGrid();
+  const _SummaryGrid({
+    required this.inTransit,
+    required this.atBranch,
+    required this.attention,
+  });
+
+  final int inTransit;
+  final int atBranch;
+  final int attention;
 
   @override
   Widget build(BuildContext context) {
-    return const Column(
+    return Column(
       children: [
         Row(
           children: [
             Expanded(
               child: StatCard(
                 icon: Icons.local_shipping_outlined,
-                value: 3,
+                value: inTransit,
                 label: 'У дорозі',
                 tone: AppTone.blue,
               ),
             ),
-            SizedBox(width: AppSpacing.md),
+            const SizedBox(width: AppSpacing.md),
             Expanded(
               child: StatCard(
                 icon: Icons.storefront_outlined,
-                value: 2,
+                value: atBranch,
                 label: 'У відділенні',
                 tag: 'безкоштовно до 03.10',
                 tone: AppTone.orange,
@@ -121,10 +154,10 @@ class _SummaryGrid extends StatelessWidget {
             ),
           ],
         ),
-        SizedBox(height: AppSpacing.md),
+        const SizedBox(height: AppSpacing.md),
         Row(
           children: [
-            Expanded(
+            const Expanded(
               child: StatCard(
                 icon: Icons.event_available_outlined,
                 value: 1,
@@ -132,11 +165,11 @@ class _SummaryGrid extends StatelessWidget {
                 tone: AppTone.green,
               ),
             ),
-            SizedBox(width: AppSpacing.md),
+            const SizedBox(width: AppSpacing.md),
             Expanded(
               child: StatCard(
                 icon: Icons.error_outline,
-                value: 1,
+                value: attention,
                 label: 'Потребують уваги',
                 tone: AppTone.red,
               ),

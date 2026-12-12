@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/utils/validators.dart';
+import '../../../core/widgets/widgets.dart';
 
 /// Діалог зміни імені. Повертає нове ім’я або null (скасовано).
 class EditNameDialog extends StatefulWidget {
@@ -35,14 +36,13 @@ class _EditNameDialogState extends State<EditNameDialog> {
       title: const Text('Змінити ім’я'),
       content: Form(
         key: _formKey,
-        child: TextFormField(
+        child: AppTextField(
           controller: _ctrl,
-          autofocus: true,
           textCapitalization: TextCapitalization.words,
           textInputAction: TextInputAction.done,
           onFieldSubmitted: (_) => _save(),
           validator: Validators.displayName,
-          decoration: const InputDecoration(labelText: 'Ім’я'),
+          label: 'Ім’я',
         ),
       ),
       actions: [

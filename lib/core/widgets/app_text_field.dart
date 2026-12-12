@@ -15,7 +15,14 @@ class AppTextField extends StatefulWidget {
     this.showVisibilityToggle = true,
     this.helperText,
     this.suffixIcon,
+    this.prefixIcon,
     this.onChanged,
+    this.validator,
+    this.enabled = true,
+    this.onFieldSubmitted,
+    this.autovalidateMode,
+    this.textCapitalization = TextCapitalization.none,
+    this.errorText,
   });
 
   final String label;
@@ -30,7 +37,14 @@ class AppTextField extends StatefulWidget {
 
   /// Custom trailing widget; replaces the eye icon when provided
   final Widget? suffixIcon;
+  final Widget? prefixIcon;
   final ValueChanged<String>? onChanged;
+  final String? Function(String?)? validator;
+  final bool enabled;
+  final ValueChanged<String>? onFieldSubmitted;
+  final AutovalidateMode? autovalidateMode;
+  final TextCapitalization textCapitalization;
+  final String? errorText;
 
   @override
   State<AppTextField> createState() => _AppTextFieldState();
@@ -53,8 +67,9 @@ class _AppTextFieldState extends State<AppTextField> {
 
   @override
   Widget build(BuildContext context) {
-    return TextField(
+    return TextFormField(
       controller: widget.controller,
+      enabled: widget.enabled,
       keyboardType: widget.isPassword
           ? TextInputType.visiblePassword
           : widget.keyboardType,
@@ -62,16 +77,25 @@ class _AppTextFieldState extends State<AppTextField> {
       obscureText: widget.isPassword && _obscured,
       enableSuggestions: !widget.isPassword,
       autocorrect: !widget.isPassword,
+      textCapitalization: widget.textCapitalization,
       onChanged: widget.onChanged,
+      onFieldSubmitted: widget.onFieldSubmitted,
+      validator: widget.validator,
+      autovalidateMode: widget.autovalidateMode ??
+          (widget.validator != null
+              ? AutovalidateMode.onUserInteraction
+              : AutovalidateMode.disabled),
       decoration: InputDecoration(
         labelText: widget.label,
         helperText: widget.helperText,
+        errorText: widget.errorText,
         floatingLabelBehavior: FloatingLabelBehavior.always,
         border: const OutlineInputBorder(),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 16,
           vertical: 16,
         ),
+        prefixIcon: widget.prefixIcon,
         suffixIcon: _buildSuffix(),
       ),
     );

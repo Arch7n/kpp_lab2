@@ -7,6 +7,7 @@ class UserAvatar extends StatelessWidget {
     required this.initials,
     this.radius = 18,
     this.onEditPhoto,
+    this.photoUrl,
   });
 
   final String initials;
@@ -15,13 +16,20 @@ class UserAvatar extends StatelessWidget {
   /// When set, a camera badge is drawn over the bottom-right corner
   final VoidCallback? onEditPhoto;
 
+  /// Optional remote image URL
+  final String? photoUrl;
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final hasPhoto = photoUrl != null && photoUrl!.trim().isNotEmpty;
+
     final avatar = CircleAvatar(
       radius: radius,
       backgroundColor: scheme.primaryContainer,
       foregroundColor: scheme.onPrimaryContainer,
+      foregroundImage: hasPhoto ? NetworkImage(photoUrl!.trim()) : null,
+      onForegroundImageError: hasPhoto ? (error, stack) {} : null,
       child: Text(
         initials,
         style: TextStyle(fontSize: radius * 0.75, fontWeight: FontWeight.w500),
