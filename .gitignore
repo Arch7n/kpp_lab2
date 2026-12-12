@@ -49,3 +49,21 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# --- Secrets / local credentials (never commit) ---
+android/key.properties
+**/*.jks
+**/*.keystore
+*.pem
+*.p12
+**/service-account*.json
+**/*firebase-adminsdk*.json
+
+# --- Environment / local config ---
+.env
+.env.*
+!.env.example
+env/
+
+# --- Android local SDK path ---
+android/local.properties
