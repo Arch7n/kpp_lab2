@@ -10,6 +10,7 @@ import 'features/auth/data/auth_repository.dart';
 import 'features/parcels/parcels_controller.dart';
 import 'features/profile/profile_controller.dart';
 import 'firebase_options.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -17,6 +18,11 @@ Future<void> main() async {
   // 1. Ініціалізація Firebase (Auth, Firestore, Storage, Analytics, Crashlytics)
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
+  );
+
+  await Supabase.initialize(
+    url: 'https://kuxktupeugqrgisrdhlw.supabase.co',
+    publishableKey: 'sb_publishable_QTal_LrewDDnbHj0B27SgA__-Ssxeuu',
   );
 
   // 2. Обробники помилок Flutter/Dart -> Crashlytics
